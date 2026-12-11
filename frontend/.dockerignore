@@ -1,0 +1,20 @@
+# Version control & editor
+.git
+.gitignore
+.vscode
+.idea
+
+# Environment & secrets
+.env
+.env.*
+
+# Dependencies & build artifacts
+node_modules
+.next
+out
+
+# Logs & OS junk
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

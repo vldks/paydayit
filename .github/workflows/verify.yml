@@ -1,0 +1,38 @@
+name: Verify
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:19-alpine
+        env:
+          POSTGRES_USER: paydayit_migrator
+          POSTGRES_PASSWORD: paydayit_migrator
+          POSTGRES_DB: paydayit_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U paydayit_migrator -d paydayit_test"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+    env:
+      DATABASE_URL: postgres://paydayit_migrator:paydayit_migrator@localhost:5432/paydayit_test
+      NODE_ENV: test
+      TELEGRAM_BOT_TOKEN: test-token
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 26, cache: npm, cache-dependency-path: "**/package-lock.json" }
+      - run: npm run install:all
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run unit
+      - env:
+          DATABASE_URL: postgres://paydayit_migrator:paydayit_migrator@127.0.0.1:5432/paydayit_test
+          APP_DB_PASSWORD: app_test_password
+          WORKER_DB_PASSWORD: worker_test_password
+        run: npm run integration

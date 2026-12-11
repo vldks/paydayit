@@ -1,0 +1,24 @@
+{
+  "name": "paydayit-mcp",
+  "version": "1.0.0",
+  "description": "MCP stdio server for PayDayIT scoped via Personal API Token",
+  "private": true,
+  "type": "module",
+  "main": "dist/index.js",
+  "bin": {
+    "paydayit-mcp": "./dist/index.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "start": "node dist/index.js",
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^6.0.3"
+  }
+}

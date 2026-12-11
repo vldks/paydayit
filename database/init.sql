@@ -1,0 +1,4 @@
+-- Schema ownership lives in database/migrations.
+-- This file deliberately stays empty so a fresh Docker volume is migrated by:
+--   docker compose --profile migrate run --rm migrate
+-- Do not add application tables or roles here.

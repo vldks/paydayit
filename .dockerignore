@@ -1,0 +1,30 @@
+# Version control & editor
+.git
+.gitignore
+.vscode
+.idea
+
+# Environment & secrets (never send to Docker build context)
+.env
+.env.*
+!.env.example
+
+# Dependencies & build artifacts
+node_modules
+**/node_modules
+backend/dist
+frontend/.next
+frontend/out
+mcp/dist
+
+# Non-backend directories
+frontend
+mcp
+e2e-tests
+docs
+
+# Logs & OS junk
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

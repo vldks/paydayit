@@ -1,0 +1,13 @@
+# Example Caddyfile for PayDayIT
+# Replace paydayit.example.com and api.paydayit.example.com with your own domains.
+# Ensure DNS A/AAAA records point to your server before starting Caddy.
+
+paydayit.example.com {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:3005
+}
+
+api.paydayit.example.com {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:4005
+}

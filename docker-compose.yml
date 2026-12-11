@@ -1,0 +1,181 @@
+name: paydayit-stack
+
+x-logging: &default-logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ==========================================
+  # 🗄 POSTGRESQL DATABASE
+  # ==========================================
+  db:
+    image: postgres:19-alpine
+    container_name: paydayit_db
+    restart: unless-stopped
+    logging: *default-logging
+    env_file:
+      - .env
+    ports:
+      - "127.0.0.1:${DB_PORT:-5435}:5432"
+    volumes:
+      - paydayit_pgdata:/var/lib/postgresql
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    mem_limit: 256m
+    pids_limit: 128
+    networks:
+      - paydayit_network
+
+  # ==========================================
+  # 🤖 BACKEND API & MCP (Node.js / Fastify)
+  # ==========================================
+  backend:
+    image: paydayit-backend:latest
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: paydayit_api
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      MOCK_DB: "false"
+      WEBAPP_URL: ${WEBAPP_URL}
+      CORS_EXTRA_ORIGINS: ${CORS_EXTRA_ORIGINS:-}
+      DATABASE_URL: ${APP_DATABASE_URL}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-4005}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    logging: *default-logging
+    depends_on:
+      db:
+        condition: service_healthy
+    mem_limit: 256m
+    pids_limit: 64
+    networks:
+      - paydayit_network
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    develop:
+      watch:
+        - action: sync
+          path: ./backend/src
+          target: /app/backend/src
+        - action: rebuild
+          path: ./backend/package.json
+
+  # ==========================================
+  # 🔔 TELEGRAM BOT & SCHEDULER WORKER
+  # ==========================================
+  worker:
+    image: paydayit-backend:latest
+    pull_policy: never
+    container_name: paydayit_worker
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      MOCK_DB: "false"
+      WEBAPP_URL: ${WEBAPP_URL}
+      CORS_EXTRA_ORIGINS: ${CORS_EXTRA_ORIGINS:-}
+      DATABASE_URL: ${WORKER_DATABASE_URL}
+      WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD}
+      DONATE_URL: ${DONATE_URL:-}
+    command: ["node", "dist/worker.js"]
+    logging: *default-logging
+    depends_on:
+      db:
+        condition: service_healthy
+      backend:
+        condition: service_started
+    mem_limit: 256m
+    pids_limit: 64
+    networks:
+      - paydayit_network
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # ==========================================
+  # 🛠 ONE-SHOT DATABASE MIGRATIONS
+  # ==========================================
+  migrate:
+    image: paydayit-backend:latest
+    pull_policy: never
+    env_file:
+      - .env
+    environment:
+      MIGRATION_DATABASE_URL: ${MIGRATION_DATABASE_URL}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      WORKER_DB_PASSWORD: ${WORKER_DB_PASSWORD}
+    command: ["node", "dist/scripts/migrate.js"]
+    logging: *default-logging
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - paydayit_network
+    profiles: ["migrate"]
+
+  # ==========================================
+  # 🖥 FRONTEND (Static Export + Unprivileged Nginx)
+  # ==========================================
+  frontend:
+    image: paydayit-frontend:latest
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        - NEXT_PUBLIC_API_URL=${API_URL:-http://localhost:4005}
+        - NEXT_PUBLIC_DONATE_URL=${NEXT_PUBLIC_DONATE_URL:-}
+        - NEXT_PUBLIC_SUPPORT_URL=${NEXT_PUBLIC_SUPPORT_URL:-}
+    container_name: paydayit_frontend
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3005}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    logging: *default-logging
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /var/cache/nginx
+    mem_limit: 64m
+    pids_limit: 32
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - paydayit_network
+
+volumes:
+  paydayit_pgdata:
+
+networks:
+  paydayit_network:
+    driver: bridge
